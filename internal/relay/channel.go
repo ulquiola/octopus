@@ -8,12 +8,14 @@ import (
 	"strings"
 
 	"github.com/bestruirui/octopus/internal/model"
+	"github.com/looplj/axonhub/llm"
 	"github.com/looplj/axonhub/llm/auth"
 	"github.com/looplj/axonhub/llm/httpclient"
 	"github.com/looplj/axonhub/llm/transformer"
 	"github.com/looplj/axonhub/llm/transformer/anthropic"
 	"github.com/looplj/axonhub/llm/transformer/openai"
 	"github.com/looplj/axonhub/llm/transformer/openai/responses"
+	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
 )
 
@@ -55,6 +57,19 @@ var clientHeaderPlaceholder = regexp.MustCompile(`\{client_header:[^}]+\}`)
 
 // applyChannelConfig 按渠道配置覆盖上游请求的参数并追加自定义 Header; model 与 stream 由转发流程决定, 不允许覆盖。
 func applyChannelConfig(channel model.Channel, request *httpclient.Request) error {
+	// OpenAI Chat 的流式响应默认不返回用量, 需显式要求上游在末尾附带 usage。
+	// 客户端为 Anthropic Message 而渠道只支持 Chat 时, 请求体由转换器重新生成, 不会带上
+	// 客户端协议下写入的 stream_options, 日志因此只能拿到空用量。
+	if request.APIFormat == llm.APIFormatOpenAIChatCompletion.String() && gjson.GetBytes(request.Body, "stream").Bool() {
+		body, err := sjson.SetBytes(request.Body, "stream_options.include_usage", true)
+		if err != nil {
+			return fmt.Errorf("request stream usage: %w", err)
+		}
+		request.Body = body
+		if len(request.JSONBody) > 0 {
+			request.JSONBody = slices.Clone(body)
+		}
+	}
 	if channel.ParamOverride != "" {
 		var overrides map[string]json.RawMessage
 		if err := json.Unmarshal([]byte(channel.ParamOverride), &overrides); err != nil {
