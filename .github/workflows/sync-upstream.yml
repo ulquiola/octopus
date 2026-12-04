@@ -1,0 +1,68 @@
+# 定时任务只读取仓库默认分支上的 workflow 文件。
+# 本仓库默认分支是 dev，因此本文件必须提交到 dev；同步目标 master 保持为上游纯镜像，
+# 不要往 master 提交本文件或任何其他本地提交，否则 fast-forward 检查会失败。
+name: Sync upstream
+
+on:
+  schedule:
+    # GitHub Actions 的 cron 使用 UTC。对应北京时间 02:17 / 08:17 / 14:17 / 20:17。
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-master
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          fetch-tags: false
+          persist-credentials: true
+
+      - name: Fast-forward master to upstream
+        env:
+          UPSTREAM_REPO: https://github.com/bestruirui/octopus.git
+          UPSTREAM_BRANCH: master
+        run: |
+          set -euo pipefail
+
+          git remote add upstream "$UPSTREAM_REPO" 2>/dev/null \
+            || git remote set-url upstream "$UPSTREAM_REPO"
+          git fetch --no-tags upstream "$UPSTREAM_BRANCH"
+
+          local_sha="$(git rev-parse HEAD)"
+          upstream_sha="$(git rev-parse "upstream/$UPSTREAM_BRANCH")"
+
+          echo "master before:          $local_sha"
+          echo "upstream/$UPSTREAM_BRANCH: $upstream_sha"
+
+          if [ "$local_sha" = "$upstream_sha" ]; then
+            echo "master is already up to date; nothing to do."
+            exit 0
+          fi
+
+          # 只接受 fast-forward。master 若包含上游没有的提交，说明已经分叉，
+          # 此时必须人工处理，绝不 merge 产生合并提交，也绝不 force push。
+          if ! git merge-base --is-ancestor HEAD "upstream/$UPSTREAM_BRANCH"; then
+            echo "::error::master contains commits that are not present in upstream/$UPSTREAM_BRANCH."
+            echo "::error::Refusing to merge or force push; resolve the divergence manually."
+            echo "Commits only on master:"
+            git log --oneline "upstream/$UPSTREAM_BRANCH..HEAD" || true
+            exit 1
+          fi
+
+          git merge --ff-only "upstream/$UPSTREAM_BRANCH"
+          git push origin "HEAD:master"
+
+          echo "master after:           $(git rev-parse HEAD)"
+          echo "origin/master after:    $(git ls-remote origin refs/heads/master | cut -f1)"
