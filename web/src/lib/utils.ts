@@ -34,3 +34,18 @@ export function formatTime(ms: number | undefined): { raw: number, formatted: { 
     formatted: formatNumber(ms, [86400000, 3600000, 60000, 1000], ['', 'd', 'h', 'm', 's', 'ms']),
   };
 }
+
+export function formatBytes(bytes: number | undefined): { raw: number, formatted: { value: string, unit: string } } {
+  const raw = bytes ?? 0;
+  const units = ['B', 'KB', 'MB', 'GB'];
+  let value = raw;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return {
+    raw,
+    formatted: { value: value.toFixed(unit === 0 ? 0 : 2), unit: units[unit] },
+  };
+}

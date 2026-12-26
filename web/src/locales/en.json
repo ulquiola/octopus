@@ -424,6 +424,8 @@
             "responseContent": "Response Content",
             "noRequestContent": "(No request content)",
             "noResponseContent": "(No response content)",
+            "requestTruncated": "Original {size}{unit}, only part is retained",
+            "responseTruncated": "Original {size}{unit}, only part is retained",
             "tokens": "tokens",
             "retryIndex": "Retry {index}",
             "retryCount": "Retried {count} times",

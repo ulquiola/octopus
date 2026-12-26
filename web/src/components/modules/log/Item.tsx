@@ -11,7 +11,7 @@ import { Protocol } from '@/api/channel';
 import { getModelIcon } from '@/lib/model-icons';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { cn } from '@/lib/utils';
+import { cn, formatBytes } from '@/lib/utils';
 import { CopyIconButton } from '@/components/common/CopyButton';
 import { toast } from 'sonner';
 import { MemberStatus } from '@/components/modules/group/MemberStatus';
@@ -171,6 +171,8 @@ function LogDetail({ log, now }: { log: RelayLogOverview; now: number }) {
     const actualModel = log.target_model || log.model;
     const { Icon, className: iconClassName, color: brandColor } = getModelIcon(actualModel);
     const errorText = log.error ?? '';
+    const requestSize = formatBytes(log.request_body_size);
+    const responseSize = formatBytes(log.response_body_size);
     const requestFailed = log.status === 'failed' || log.status === 'canceled';
     const responseCommitted = log.status === 'committed';
     const requestActive = log.status === 'running' || responseCommitted;
@@ -254,7 +256,14 @@ function LogDetail({ log, now }: { log: RelayLogOverview; now: number }) {
                                         <span>{t('detailUnavailable')}</span>
                                     </div>
                                 ) : (
-                                    <JsonContent content={requestBody.data} fallbackText={t('noRequestContent')} />
+                                    <>
+                                        {log.request_body_truncated && (
+                                            <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-600 dark:text-amber-400">
+                                                {t('requestTruncated', { size: requestSize.formatted.value, unit: requestSize.formatted.unit })}
+                                            </div>
+                                        )}
+                                        <JsonContent content={requestBody.data} fallbackText={t('noRequestContent')} />
+                                    </>
                                 )
                             ) : !activeGroup ? (
                                 <div className="flex h-full items-center justify-center px-4 text-xs text-muted-foreground">
@@ -442,7 +451,14 @@ function LogDetail({ log, now }: { log: RelayLogOverview; now: number }) {
                                     <span>{t('detailUnavailable')}</span>
                                 </div>
                             ) : (
-                                <JsonContent content={responseBody.data} fallbackText={t('noResponseContent')} />
+                                <>
+                                    {log.response_body_truncated && (
+                                        <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-600 dark:text-amber-400">
+                                            {t('responseTruncated', { size: responseSize.formatted.value, unit: responseSize.formatted.unit })}
+                                        </div>
+                                    )}
+                                    <JsonContent content={responseBody.data} fallbackText={t('noResponseContent')} />
+                                </>
                             )}
                         </div>
                     </div>

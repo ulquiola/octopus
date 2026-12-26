@@ -424,6 +424,8 @@
             "responseContent": "响应内容",
             "noRequestContent": "(无请求内容)",
             "noResponseContent": "(无响应内容)",
+            "requestTruncated": "原始 {size}{unit}，仅保留部分内容",
+            "responseTruncated": "原始 {size}{unit}，仅保留部分内容",
             "tokens": "词元",
             "retryIndex": "重试 {index}",
             "retryCount": "已重试 {count} 次",

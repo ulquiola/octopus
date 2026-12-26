@@ -51,6 +51,10 @@ export interface RelayLogOverview {
     target_protocol: number;
     sending: boolean;
     error?: string;
+    request_body_size: number;
+    response_body_size: number;
+    request_body_truncated: boolean;
+    response_body_truncated: boolean;
     rounds: RelayRound[];
 }
 
