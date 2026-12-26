@@ -16,6 +16,7 @@ export const SettingKey = {
     SyncLLMInterval: 'sync_llm_interval',
     CORSAllowOrigins: 'cors_allow_origins',
     ModelFilter: 'model_filter',
+    LogMaxFinished: 'log_max_finished',
 } as const;
 
 /**

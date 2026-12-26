@@ -314,6 +314,10 @@
                 "button": "Clear",
                 "clearing": "Clearing..."
             },
+            "maxFinished": {
+                "label": "Retained log entries",
+                "invalid": "Log entries must be an integer between 10 and 200"
+            },
             "clearSuccess": "Logs cleared",
             "clearFailed": "Failed to clear logs"
         }

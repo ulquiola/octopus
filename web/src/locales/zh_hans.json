@@ -314,6 +314,10 @@
                 "button": "清空",
                 "clearing": "清空中..."
             },
+            "maxFinished": {
+                "label": "保留日志条数",
+                "invalid": "日志条数必须是 10 到 200 之间的整数"
+            },
             "clearSuccess": "日志已清空",
             "clearFailed": "清空失败"
         }
