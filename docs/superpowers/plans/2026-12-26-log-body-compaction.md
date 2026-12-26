@@ -926,7 +926,7 @@ import { cn, formatBytes } from '@/lib/utils';
 ```tsx
                                 ) : (
                                     <JsonContent content={requestBody.data} fallbackText={t('noRequestContent')} />
-                                )}
+                                )
 ```
 
 改为：
@@ -941,8 +941,10 @@ import { cn, formatBytes } from '@/lib/utils';
                                         )}
                                         <JsonContent content={requestBody.data} fallbackText={t('noRequestContent')} />
                                     </>
-                                )}
+                                )
 ```
+
+注意：请求分支位于三元链中间，后面紧接 `) : !activeGroup ? (`，所以闭合是 `)` 而不是 `)}`。
 
 - [ ] **Step 5: 增加响应体截断提示**
 
