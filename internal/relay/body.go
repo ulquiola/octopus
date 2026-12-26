@@ -63,7 +63,8 @@ func compactStoredBody(body storedBody) storedBody {
 	if buf.Len() >= len(body.raw) {
 		return body
 	}
-	body.compressed = buf.Bytes()
+	// 按实际大小复制, 不把 bytes.Buffer 的扩容余量一并驻留。
+	body.compressed = bytes.Clone(buf.Bytes())
 	body.raw = ""
 	return body
 }
