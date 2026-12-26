@@ -86,7 +86,7 @@ ResponseBodyTruncated bool `json:"response_body_truncated"`
 4. **裁剪**：`finishLocked` 读取 `log_max_finished` 设置，收集所有已结束请求并按 ID 排序，一次性删除超出数量的最旧记录。降低设置值后，下一次请求结束即生效。
 5. **清空**：`Clear()` 删除全部已结束请求，压缩块随引用释放，由 GC 回收。
 
-`compactStoredBody` 对已压缩或内容为空的 `storedBody` 直接返回；对未压缩内容重复调用会得到相同结果，不会改变保存内容。
+`compactStoredBody` 对已压缩或内容为空的 `storedBody` 直接返回；对未压缩内容重复调用不会改变保存的内容（退化为 64KB 原文的记录再次调用时可能被压缩，解压后内容不变）。
 
 ## API 与前端
 
