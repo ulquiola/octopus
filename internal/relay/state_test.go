@@ -113,3 +113,55 @@ func TestMarkSucceededCompactsBodies(t *testing.T) {
 		t.Fatal("response body roundtrip failed")
 	}
 }
+
+func TestTrimFinishedLockedKeepsNewest(t *testing.T) {
+	resetRequestState(t)
+	mu.Lock()
+	for id := uint64(1); id <= 12; id++ {
+		requests[id] = &RequestState{ID: id, Status: StatusSuccess}
+	}
+	trimFinishedLocked(10)
+	if len(requests) != 10 {
+		mu.Unlock()
+		t.Fatalf("requests = %d, want 10", len(requests))
+	}
+	for id := uint64(1); id <= 2; id++ {
+		if _, ok := requests[id]; ok {
+			mu.Unlock()
+			t.Fatalf("old request %d was kept", id)
+		}
+	}
+	for id := uint64(3); id <= 12; id++ {
+		if _, ok := requests[id]; !ok {
+			mu.Unlock()
+			t.Fatalf("new request %d was dropped", id)
+		}
+	}
+	mu.Unlock()
+}
+
+func TestLogMaxFinishedFromSetting(t *testing.T) {
+	resetRequestState(t)
+	if err := db.InitDB("sqlite", t.TempDir()+"/test.db", false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = op.SettingSetString(model.SettingKeyLogMaxFinished, "50")
+		_ = db.Close()
+	})
+	if err := op.InitCache(); err != nil {
+		t.Fatal(err)
+	}
+	if err := op.SettingSetString(model.SettingKeyLogMaxFinished, "10"); err != nil {
+		t.Fatal(err)
+	}
+	if got := logMaxFinished(); got != 10 {
+		t.Fatalf("logMaxFinished = %d, want 10", got)
+	}
+	if err := op.SettingSetString(model.SettingKeyLogMaxFinished, "999"); err != nil {
+		t.Fatal(err)
+	}
+	if got := logMaxFinished(); got != defaultMaxFinished {
+		t.Fatalf("logMaxFinished = %d, want %d", got, defaultMaxFinished)
+	}
+}

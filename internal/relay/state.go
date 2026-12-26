@@ -77,7 +77,7 @@ type RequestState struct {
 }
 
 const streamBuffer = 16                              // 单个状态流连接的非阻塞消息缓冲容量。
-const maxFinished = 50                               // 进程内最多保留的已结束请求数量。
+const defaultMaxFinished = 50                        // 未配置或配置非法时保留的已结束请求数量。
 const maxRounds = 20                                 // 单个请求最多保留的轮次记录数量。
 const outputPublishInterval = 500 * time.Millisecond // 输出字符数实时推送的最短发布间隔。
 
@@ -314,6 +314,32 @@ func (r *RequestState) markCanceled(err error, responseBody string, usage *llm.U
 	r.finishLocked(usage)
 }
 
+// logMaxFinished 读取日志保留条数配置; 未配置、非法或越界时回退默认值。
+func logMaxFinished() int {
+	count, err := op.SettingGetInt(model.SettingKeyLogMaxFinished)
+	if err != nil || count < 10 || count > 200 {
+		return defaultMaxFinished
+	}
+	return count
+}
+
+// trimFinishedLocked 删除超出 limit 的最旧已结束请求; 调用方必须持有锁。
+func trimFinishedLocked(limit int) {
+	finishedIDs := make([]uint64, 0, len(requests))
+	for id, request := range requests {
+		if request.Status == StatusRunning || request.Status == StatusCommitted {
+			continue
+		}
+		finishedIDs = append(finishedIDs, id)
+	}
+	sort.Slice(finishedIDs, func(i, j int) bool { return finishedIDs[i] < finishedIDs[j] })
+	if excess := len(finishedIDs) - limit; excess > 0 {
+		for _, id := range finishedIDs[:excess] {
+			delete(requests, id)
+		}
+	}
+}
+
 // finishLocked 写入用量和费用, 发布终态, 更新请求级统计并裁剪历史; 调用方必须持有锁。
 func (r *RequestState) finishLocked(usage *llm.Usage) {
 	r.Sending = false
@@ -342,20 +368,7 @@ func (r *RequestState) finishLocked(usage *llm.Usage) {
 	}
 	publishRequestLocked(r)
 
-	finished := 0
-	oldest := uint64(0)
-	for id, request := range requests {
-		if request.Status == StatusRunning || request.Status == StatusCommitted {
-			continue
-		}
-		finished++
-		if oldest == 0 || id < oldest {
-			oldest = id
-		}
-	}
-	if finished > maxFinished {
-		delete(requests, oldest)
-	}
+	trimFinishedLocked(logMaxFinished())
 }
 
 // usageMetrics 将统一用量按模型单价转换为 Token 与费用统计; 无用量或价格时对应费用为零。

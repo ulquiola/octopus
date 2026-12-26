@@ -17,6 +17,7 @@ const (
 	SettingKeySyncLLMInterval         SettingKey = "sync_llm_interval"          // 渠道模型同步间隔(小时)
 	SettingKeyCORSAllowOrigins        SettingKey = "cors_allow_origins"         // 跨域白名单(逗号分隔, 如 "example.com,example2.com"). 为空不允许跨域, "*"允许所有
 	SettingKeyModelFilter             SettingKey = "model_filter"               // 渠道获取模型时的全局过滤表达式; 留空表示不过滤
+	SettingKeyLogMaxFinished          SettingKey = "log_max_finished"           // 进程内最多保留的已结束请求数量(10-200)
 )
 
 type Setting struct {
@@ -32,6 +33,7 @@ func DefaultSettings() []Setting {
 		{Key: SettingKeyModelInfoUpdateInterval, Value: "24"}, // 默认24小时更新一次模型信息
 		{Key: SettingKeySyncLLMInterval, Value: "24"},         // 默认24小时同步一次渠道模型
 		{Key: SettingKeyModelFilter, Value: ""},               // 默认不过滤模型
+		{Key: SettingKeyLogMaxFinished, Value: "50"},          // 默认保留 50 条已结束请求
 	}
 }
 
@@ -71,6 +73,15 @@ func (s *Setting) Validate() error {
 		}
 		if parsedURL.Host == "" {
 			return fmt.Errorf("proxy URL must have a host")
+		}
+		return nil
+	case SettingKeyLogMaxFinished:
+		count, err := strconv.Atoi(s.Value)
+		if err != nil {
+			return fmt.Errorf("log max finished must be an integer")
+		}
+		if count < 10 || count > 200 {
+			return fmt.Errorf("log max finished must be between 10 and 200")
 		}
 		return nil
 	}
