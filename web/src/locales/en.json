@@ -500,6 +500,8 @@
             "channelProxy": "Channel proxy",
             "matchRegex": "Match regex",
             "autoSync": "Auto Sync",
+            "syncProtocols": "Sync protocol scope",
+            "syncProtocolsHint": "Leave all unchecked for no limit (use probe results). When set, auto-sync and manual fetch only assign these protocols (e.g. select only chat to avoid the Messages endpoint).",
             "paramOverride": "Param override",
             "customHeader": "Custom headers",
             "customHeaderKey": "Header key",

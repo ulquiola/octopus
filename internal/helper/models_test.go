@@ -54,3 +54,40 @@ func TestFetchModelsProtocols(t *testing.T) {
 		t.Fatalf("claude-test = %d", got["claude-test"])
 	}
 }
+
+// TestFetchModelsSyncProtocolsFilter 验证渠道同步协议范围只过滤协议位, 不改变探测到的模型名列表。
+func TestFetchModelsSyncProtocolsFilter(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"id":"shared-model"}],"has_more":false}`))
+	}))
+	defer server.Close()
+
+	both := model.ProtocolOpenAIChatCompletion | model.ProtocolAnthropicMessage
+	cases := []struct {
+		name string
+		sync model.Protocol
+		want model.Protocol
+	}{
+		{"unrestricted keeps both", 0, both},
+		{"chat only", model.ProtocolOpenAIChatCompletion, model.ProtocolOpenAIChatCompletion},
+		{"message only", model.ProtocolAnthropicMessage, model.ProtocolAnthropicMessage},
+		{"no intersection keeps model name with zero protocols", model.ProtocolOpenAIResponse, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			models, err := FetchModels(context.Background(), model.ChannelConfig{
+				BaseURL:                  server.URL,
+				OpenAIChatCompletionPath: "/v1/chat/completions",
+				AnthropicMessagePath:     "/v1/messages",
+				SyncProtocols:            tc.sync,
+			}, "test-key")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(models) != 1 || models[0].Name != "shared-model" || models[0].Protocols != tc.want {
+				t.Fatalf("models = %+v, want one model shared-model with protocols %d", models, tc.want)
+			}
+		})
+	}
+}

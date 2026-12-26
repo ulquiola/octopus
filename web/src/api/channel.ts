@@ -74,6 +74,7 @@ export type ChannelDetail = {
     channel_proxy: string;
     match_regex: string;
     auto_sync: boolean; // 是否参与定时同步上游模型。
+    sync_protocols: number; // 同步与拉取模型时限制分配的协议位掩码，0 表示不限制。
 };
 
 // ChannelModelStats 是单个渠道模型的累计统计，自带名称。

@@ -91,7 +91,12 @@ func FetchModels(ctx context.Context, config model.ChannelConfig, key string) ([
 
 	models := make([]model.ChannelFetchModel, 0, len(order))
 	for _, name := range order {
-		models = append(models, model.ChannelFetchModel{Name: name, Protocols: protocolsByModel[name]})
+		protocols := protocolsByModel[name]
+		// 渠道指定了同步协议范围时与探测结果取交集; 模型名仍保留, 避免同步把仅剩协议被过滤掉的模型误删。
+		if config.SyncProtocols != 0 {
+			protocols &= config.SyncProtocols
+		}
+		models = append(models, model.ChannelFetchModel{Name: name, Protocols: protocols})
 	}
 	return models, nil
 }

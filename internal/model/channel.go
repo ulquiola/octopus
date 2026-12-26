@@ -39,6 +39,7 @@ type ChannelConfig struct {
 	ParamOverride            string         `json:"param_override"`                                                                                     // 请求参数覆盖配置; 留空表示不覆盖。
 	MatchRegex               string         `json:"match_regex"`                                                                                        // 拉取模型列表时的过滤表达式; 留空表示不过滤。
 	AutoSync                 bool           `json:"auto_sync" gorm:"default:false"`                                                                     // 是否参与定时同步上游模型。
+	SyncProtocols            Protocol       `json:"sync_protocols" gorm:"column:sync_protocols;not null;default:0"`                                     // 同步与拉取模型时限制分配的协议位掩码; 0 表示不限制, 按探测结果分配。
 }
 
 // 单个上游渠道的共享配置; 路径按协议分别配置, 凭据由 ChannelKey 提供。

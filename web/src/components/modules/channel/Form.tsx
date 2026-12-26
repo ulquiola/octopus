@@ -3,6 +3,7 @@ import { ChevronLeft, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
 import {
+    Protocol,
     type ChannelDetail,
     useChannelDetail,
     useCreateChannel,
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import { Checkbox } from '@/components/ui/checkbox';
 import { FormGrants } from './FormGrants';
 import { FormKeys } from './FormKeys';
 import { IconButton } from '@/components/common/IconButton';
@@ -229,6 +231,28 @@ function ChannelFormFields({ channel, onBack }: { channel?: ChannelDetail; onBac
                                 />
                                 <span className="text-sm">{t('autoSync')}</span>
                             </label>
+                            <div className="space-y-2">
+                                <Label>{t('syncProtocols')}</Label>
+                                <div className="flex items-center gap-5">
+                                    {([
+                                        [Protocol.OpenAIChatCompletion, 'chat'],
+                                        [Protocol.OpenAIResponse, 'response'],
+                                        [Protocol.AnthropicMessage, 'message'],
+                                    ] as const).map(([bit, name]) => (
+                                        <label key={name} className="flex items-center gap-2 cursor-pointer">
+                                            <Checkbox
+                                                checked={(state.sync_protocols & bit) !== 0}
+                                                onCheckedChange={(checked) => setState({
+                                                    ...state,
+                                                    sync_protocols: checked ? state.sync_protocols | bit : state.sync_protocols & ~bit,
+                                                })}
+                                            />
+                                            <span className="text-sm">{name}</span>
+                                        </label>
+                                    ))}
+                                </div>
+                                <p className="text-xs text-muted-foreground">{t('syncProtocolsHint')}</p>
+                            </div>
                             {([
                                 ['channel_proxy', t('channelProxy')],
                                 ['match_regex', t('matchRegex')],

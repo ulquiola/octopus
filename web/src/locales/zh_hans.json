@@ -500,6 +500,8 @@
             "channelProxy": "渠道代理",
             "matchRegex": "匹配正则",
             "autoSync": "自动同步",
+            "syncProtocols": "同步协议范围",
+            "syncProtocolsHint": "全部不勾表示不限制（按探测结果）；勾选后自动同步与手动拉取只分配这些协议（如只勾 chat 可避免走 Messages 端点）。",
             "paramOverride": "参数覆盖",
             "customHeader": "自定义 Header",
             "customHeaderKey": "Header Key",
