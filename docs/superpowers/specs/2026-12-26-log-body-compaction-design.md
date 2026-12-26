@@ -62,7 +62,7 @@ ResponseBodyTruncated bool `json:"response_body_truncated"`
 
 | 原始大小 | 处理 |
 |---|---|
-| ≤ 64KB | 原样保存，不压缩 |
+| < 64KB | 原样保存，不压缩 |
 | 64KB ～ 4MB | gzip `BestSpeed`；压缩后更小才保存压缩内容，否则保留原文 |
 | > 4MB | 先按 UTF-8 边界截断到 4MB，再压缩 |
 | 压缩后 > 1MB | 退化为保留原文前 64KB，`truncated = true` |
@@ -141,6 +141,11 @@ ResponseBodyTruncated bool `json:"response_body_truncated"`
 - 超过 4MB 的内容被截断，`size` 保留原始值，`truncated = true`。
 - `RequestBody` / `ResponseBody` 在运行中返回原文、结束后返回解压内容。
 - `log_max_finished` 为 10 时，第 11 条结束后只保留 10 条。
+- 截断或损坏的 gzip 流解压返回空串，不返回部分内容，也不 panic。
+- 解压输出超过 4MB 时拒绝，且读取在上限处停止。
+- `markFailed` / `markCanceled` 与 `markSucceeded` 一样压缩正文。
+- 压缩期间并发读取正文无数据竞争（配合 `-race`）。
+- 保留条数在两次请求结束之间修改后，下一次结束按新值裁剪；调大不删除记录。
 
 集成与验收：
 
