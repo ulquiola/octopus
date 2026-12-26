@@ -176,7 +176,7 @@ func newStoredBody(raw string) storedBody {
 	return body
 }
 
-// compactStoredBody 在锁外压缩正文; 压缩无收益或超过压缩上限时保留原文。
+// compactStoredBody 在锁外压缩正文; 超过压缩上限时只保留原文前缀, 压缩无收益时保留原文。
 func compactStoredBody(body storedBody) storedBody {
 	if body.raw == "" || len(body.raw) < logBodyCompressThreshold {
 		return body
@@ -193,13 +193,13 @@ func compactStoredBody(body storedBody) storedBody {
 	if err := writer.Close(); err != nil {
 		return body
 	}
-	if buf.Len() >= len(body.raw) {
-		return body
-	}
 	if buf.Len() > logBodyMaxCompressed {
 		body.raw = truncateUTF8(body.raw, logBodyFallbackBytes)
 		body.compressed = nil
 		body.truncated = true
+		return body
+	}
+	if buf.Len() >= len(body.raw) {
 		return body
 	}
 	body.compressed = buf.Bytes()
