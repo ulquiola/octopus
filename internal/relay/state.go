@@ -36,21 +36,25 @@ type RoundRecord struct {
 
 // 客户端请求的完整进程内状态, 同时作为状态流的消息形状; 上半部分在请求到达时写入并在结束时定稿, 下半部分每轮循环覆盖。
 type RequestState struct {
-	ID                 uint64         `json:"id"`                   // 请求在当前进程内的唯一标识。
-	Status             Status         `json:"status"`               // 请求当前状态。
-	StartedAt          time.Time      `json:"started_at"`           // 请求到达时间。
-	Duration           time.Duration  `json:"duration"`             // 请求从到达到结束的总耗时, 未结束时为零。
-	FirstTokenDuration time.Duration  `json:"first_token_duration"` // 流式正确响应轮次开始到首字节提交的耗时, 非流式响应为零。
-	StreamDuration     time.Duration  `json:"stream_duration"`      // 流式响应从首字节提交到响应结束的耗时, 非流式响应为零。
-	ResponseDuration   time.Duration  `json:"response_duration"`    // 非流式正确响应轮次开始到完整响应提交的耗时, 流式响应为零。
-	Model              string         `json:"model"`                // 客户端请求的模型名称, 即分组名称。
-	ReasoningEffort    string         `json:"reasoning_effort"`     // 客户端请求的思考等级, 未指定时为空。
-	Protocol           model.Protocol `json:"protocol"`             // 客户端请求使用的协议, 由入站格式定出, 单个协议位而非掩码组合。
-	GroupID            int            `json:"group_id"`             // 承载本请求的分组 ID, 供界面按主键直接定位分组而不必按名称回查。
-	APIKeyName         string         `json:"api_key_name"`         // 发起请求时的 API Key 名称。
-	Usage              llm.Usage      `json:"usage"`                // 请求结束时写入的展示用量。
-	Cost               float64        `json:"cost"`                 // 请求结束时写入的累计费用。
-	OutputChars        int            `json:"output_chars"`         // 流式过程中按事件数量估算并实时累计的输出字符数, 仅用于界面展示, 不参与结算。
+	ID                    uint64         `json:"id"`                      // 请求在当前进程内的唯一标识。
+	Status                Status         `json:"status"`                  // 请求当前状态。
+	StartedAt             time.Time      `json:"started_at"`              // 请求到达时间。
+	Duration              time.Duration  `json:"duration"`                // 请求从到达到结束的总耗时, 未结束时为零。
+	FirstTokenDuration    time.Duration  `json:"first_token_duration"`    // 流式正确响应轮次开始到首字节提交的耗时, 非流式响应为零。
+	StreamDuration        time.Duration  `json:"stream_duration"`         // 流式响应从首字节提交到响应结束的耗时, 非流式响应为零。
+	ResponseDuration      time.Duration  `json:"response_duration"`       // 非流式正确响应轮次开始到完整响应提交的耗时, 流式响应为零。
+	Model                 string         `json:"model"`                   // 客户端请求的模型名称, 即分组名称。
+	ReasoningEffort       string         `json:"reasoning_effort"`        // 客户端请求的思考等级, 未指定时为空。
+	Protocol              model.Protocol `json:"protocol"`                // 客户端请求使用的协议, 由入站格式定出, 单个协议位而非掩码组合。
+	GroupID               int            `json:"group_id"`                // 承载本请求的分组 ID, 供界面按主键直接定位分组而不必按名称回查。
+	APIKeyName            string         `json:"api_key_name"`            // 发起请求时的 API Key 名称。
+	Usage                 llm.Usage      `json:"usage"`                   // 请求结束时写入的展示用量。
+	RequestBodySize       int            `json:"request_body_size"`       // 原始请求体字节数。
+	ResponseBodySize      int            `json:"response_body_size"`      // 原始响应体字节数。
+	RequestBodyTruncated  bool           `json:"request_body_truncated"`  // 请求体是否因上限被截断。
+	ResponseBodyTruncated bool           `json:"response_body_truncated"` // 响应体是否因上限被截断。
+	Cost                  float64        `json:"cost"`                    // 请求结束时写入的累计费用。
+	OutputChars           int            `json:"output_chars"`            // 流式过程中按事件数量估算并实时累计的输出字符数, 仅用于界面展示, 不参与结算。
 
 	Round            int            `json:"round"`              // 最新一轮循环的递增序号, 人工中止按此匹配以免误杀下一轮。
 	RoundStartedAt   time.Time      `json:"round_started_at"`   // 最新一轮上游请求的开始时间。
@@ -61,9 +65,9 @@ type RequestState struct {
 	Error            string         `json:"error,omitempty"`    // 最新一轮的失败原因, 请求结束后即为最终错误。
 	Rounds           []RoundRecord  `json:"rounds"`             // 按发生顺序保留的轮次记录, 最多 maxRounds 条。
 
-	requestBody  string // 客户端原始请求体, 体积大故不进状态流, 由独立接口按需拉取。
-	responseBody string // 聚合后的完整最终响应体, 同样按需拉取。
-	apiKeyID     int    // 发起请求的 API Key ID, 用于请求完成后的归属统计。
+	requestBody  storedBody // 客户端原始请求体, 体积大故不进状态流, 由独立接口按需拉取。
+	responseBody storedBody // 聚合后的完整最终响应体, 同样按需拉取。
+	apiKeyID     int        // 发起请求的 API Key ID, 用于请求完成后的归属统计。
 
 	requestCtx    context.Context    // 请求级上下文, 同时约束等待、当前轮次和后续重试。
 	requestCancel context.CancelFunc // 中止整个请求, 同时打断等待、当前轮次和后续重试。
@@ -91,18 +95,20 @@ func newRequestState(ctx context.Context, modelName, reasoningEffort string, gro
 	defer mu.Unlock()
 
 	request := &RequestState{
-		ID:              idSeq.Add(1),
-		Status:          StatusRunning,
-		StartedAt:       time.Now(),
-		Model:           modelName,
-		ReasoningEffort: reasoningEffort,
-		Protocol:        protocol,
-		GroupID:         groupID,
-		requestBody:     body,
-		apiKeyID:        apiKeyID,
-		Rounds:          []RoundRecord{},
-		requestCtx:      requestCtx,
-		requestCancel:   requestCancel,
+		ID:                   idSeq.Add(1),
+		Status:               StatusRunning,
+		StartedAt:            time.Now(),
+		Model:                modelName,
+		ReasoningEffort:      reasoningEffort,
+		Protocol:             protocol,
+		GroupID:              groupID,
+		requestBody:          newStoredBody(body),
+		RequestBodySize:      len(body),
+		RequestBodyTruncated: len(body) > logBodyMaxBytes,
+		apiKeyID:             apiKeyID,
+		Rounds:               []RoundRecord{},
+		requestCtx:           requestCtx,
+		requestCancel:        requestCancel,
 	}
 	// 登记时保存名称快照, 查询失败时留空。
 	if apiKey, err := op.APIKeyGet(apiKeyID, ctx); err == nil {
@@ -246,19 +252,42 @@ func (r *RequestState) finishStream() {
 	}
 }
 
+// storeBodies 写入终态正文及其大小/截断标记; 调用方必须持有锁。
+func (r *RequestState) storeBodies(requestBody, responseBody storedBody) {
+	r.requestBody = requestBody
+	r.responseBody = responseBody
+	r.RequestBodySize = requestBody.size
+	r.RequestBodyTruncated = requestBody.truncated
+	r.ResponseBodySize = responseBody.size
+	r.ResponseBodyTruncated = responseBody.truncated
+}
+
+// compactBodies 在锁外压缩请求体和本次响应体, 避免持全局锁执行 gzip。
+func (r *RequestState) compactBodies(responseText string) (storedBody, storedBody) {
+	mu.Lock()
+	requestBody := r.requestBody
+	mu.Unlock()
+
+	requestBody = compactStoredBody(requestBody)
+	responseBody := compactStoredBody(newStoredBody(responseText))
+	return requestBody, responseBody
+}
+
 // markSucceeded 以成功终态定稿请求。
 func (r *RequestState) markSucceeded(responseBody string, usage *llm.Usage) {
+	storedRequest, storedResponse := r.compactBodies(responseBody)
 	mu.Lock()
 	defer mu.Unlock()
 
 	r.Status = StatusSuccess
 	r.Error = ""
-	r.responseBody = responseBody
+	r.storeBodies(storedRequest, storedResponse)
 	r.finishLocked(usage)
 }
 
 // markFailed 以失败终态定稿请求, 最终错误取自本次失败原因。
 func (r *RequestState) markFailed(err error, responseBody string, usage *llm.Usage) {
+	storedRequest, storedResponse := r.compactBodies(responseBody)
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -269,22 +298,19 @@ func (r *RequestState) markFailed(err error, responseBody string, usage *llm.Usa
 		r.Status = StatusFailed
 		r.Error = err.Error()
 	}
-	if responseBody != "" {
-		r.responseBody = responseBody
-	}
+	r.storeBodies(storedRequest, storedResponse)
 	r.finishLocked(usage)
 }
 
 // markCanceled 以取消终态定稿请求, 用于客户端提前断开或主动取消。
 func (r *RequestState) markCanceled(err error, responseBody string, usage *llm.Usage) {
+	storedRequest, storedResponse := r.compactBodies(responseBody)
 	mu.Lock()
 	defer mu.Unlock()
 
 	r.Status = StatusCanceled
 	r.Error = err.Error()
-	if responseBody != "" {
-		r.responseBody = responseBody
-	}
+	r.storeBodies(storedRequest, storedResponse)
 	r.finishLocked(usage)
 }
 
@@ -396,23 +422,23 @@ func CloseRequestStream(stream chan RequestState) {
 // RequestBody 返回指定请求保存的原始请求体, 记录不存在时返回空串。
 func RequestBody(id uint64) string {
 	mu.Lock()
-	defer mu.Unlock()
-
+	var body storedBody
 	if request := requests[id]; request != nil {
-		return request.requestBody
+		body = request.requestBody
 	}
-	return ""
+	mu.Unlock()
+	return decodeStoredBody(body)
 }
 
 // ResponseBody 返回指定请求当前保存的响应体, 记录不存在或响应未完成时返回空串。
 func ResponseBody(id uint64) string {
 	mu.Lock()
-	defer mu.Unlock()
-
+	var body storedBody
 	if request := requests[id]; request != nil {
-		return request.responseBody
+		body = request.responseBody
 	}
-	return ""
+	mu.Unlock()
+	return decodeStoredBody(body)
 }
 
 // Clear 删除全部已结束的请求记录。
