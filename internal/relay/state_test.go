@@ -60,6 +60,21 @@ func resetRequestState(t *testing.T) {
 	})
 }
 
+// initTestDB 为需要设置缓存或统计写入的测试准备独立的临时数据库, 结束后把日志保留条数恢复为默认值。
+func initTestDB(t *testing.T) {
+	t.Helper()
+	if err := db.InitDB("sqlite", t.TempDir()+"/test.db", false); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = op.SettingSetString(model.SettingKeyLogMaxFinished, "50")
+		_ = db.Close()
+	})
+	if err := op.InitCache(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestStoredBodyAccessorsDecode(t *testing.T) {
 	resetRequestState(t)
 	raw := strings.Repeat("x", 1<<20)
@@ -140,6 +155,46 @@ func TestTrimFinishedLockedKeepsNewest(t *testing.T) {
 	mu.Unlock()
 }
 
+// 活跃请求不参与裁剪: 裁剪会一次性删除多条, 跳过条件一旦失效, 进行中的请求会连同最旧的记录一起被删掉。
+func TestTrimFinishedLockedKeepsActiveRequests(t *testing.T) {
+	resetRequestState(t)
+	mu.Lock()
+	defer mu.Unlock()
+
+	// 两条活跃请求取最小的 ID, 即跳过条件失效时最先被误删的位置。
+	requests[1] = &RequestState{ID: 1, Status: StatusRunning}
+	requests[2] = &RequestState{ID: 2, Status: StatusCommitted}
+	// 三种终态都算已结束。
+	terminal := []Status{StatusSuccess, StatusFailed, StatusCanceled}
+	finished := []uint64{3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}
+	for i, id := range finished {
+		requests[id] = &RequestState{ID: id, Status: terminal[i%len(terminal)]}
+	}
+
+	const limit = 10
+	trimFinishedLocked(limit)
+
+	for _, id := range []uint64{1, 2} {
+		if _, ok := requests[id]; !ok {
+			t.Fatalf("active request %d was trimmed", id)
+		}
+	}
+	// 12 条已结束裁到 10 条: 只删最旧的两条。
+	if want := limit + 2; len(requests) != want {
+		t.Fatalf("requests = %d, want %d", len(requests), want)
+	}
+	for _, id := range finished[:len(finished)-limit] {
+		if _, ok := requests[id]; ok {
+			t.Fatalf("old finished request %d was kept", id)
+		}
+	}
+	for _, id := range finished[len(finished)-limit:] {
+		if _, ok := requests[id]; !ok {
+			t.Fatalf("finished request %d was dropped", id)
+		}
+	}
+}
+
 func TestLogMaxFinishedFromSetting(t *testing.T) {
 	resetRequestState(t)
 	if err := db.InitDB("sqlite", t.TempDir()+"/test.db", false); err != nil {
@@ -163,5 +218,47 @@ func TestLogMaxFinishedFromSetting(t *testing.T) {
 	}
 	if got := logMaxFinished(); got != defaultMaxFinished {
 		t.Fatalf("logMaxFinished = %d, want %d", got, defaultMaxFinished)
+	}
+}
+
+// 设置值不是整数时回退默认值: SettingSetString 不做校验, 非法值可经导入或直接改库进入缓存。
+func TestLogMaxFinishedFallsBackOnNonIntegerSetting(t *testing.T) {
+	initTestDB(t)
+	if err := op.SettingSetString(model.SettingKeyLogMaxFinished, "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if got := logMaxFinished(); got != defaultMaxFinished {
+		t.Fatalf("logMaxFinished = %d, want %d", got, defaultMaxFinished)
+	}
+}
+
+// finishLocked 按配置裁剪: log_max_finished 为 10 时, 第 11 条结束后只保留 10 条。
+func TestFinishLockedTrimsToConfiguredLimit(t *testing.T) {
+	resetRequestState(t)
+	initTestDB(t)
+	if err := op.SettingSetString(model.SettingKeyLogMaxFinished, "10"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 请求 ID 来自进程级自增序列, 不保证从 1 开始, 故按登记时返回的 ID 断言。
+	ids := make([]uint64, 0, 11)
+	for i := 0; i < 11; i++ {
+		request := newRequestState(context.Background(), "model", "", 0, model.ProtocolOpenAIChatCompletion, "{}", 0)
+		request.markSucceeded("{}", nil)
+		ids = append(ids, request.ID)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if len(requests) != 10 {
+		t.Fatalf("requests = %d, want 10 (registered IDs %v)", len(requests), ids)
+	}
+	if _, ok := requests[ids[0]]; ok {
+		t.Fatalf("oldest request %d was kept", ids[0])
+	}
+	for _, id := range ids[1:] {
+		if _, ok := requests[id]; !ok {
+			t.Fatalf("request %d was dropped", id)
+		}
 	}
 }
