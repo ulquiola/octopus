@@ -40,11 +40,13 @@ export function SettingLog() {
             setMaxFinished(initialMaxFinished.current);
             return;
         }
-        if (value === initialMaxFinished.current) return;
-        setSetting.mutate({ key: SettingKey.LogMaxFinished, value }, {
+        const normalized = String(parsed);
+        if (normalized === initialMaxFinished.current) return;
+        setSetting.mutate({ key: SettingKey.LogMaxFinished, value: normalized }, {
             onSuccess: () => {
                 toast.success(t('saved'));
-                initialMaxFinished.current = value;
+                initialMaxFinished.current = normalized;
+                setMaxFinished(normalized);
             },
         });
     };
